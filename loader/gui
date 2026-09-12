@@ -11,14 +11,162 @@ local RunService       = game:GetService("RunService")
 local HttpService      = game:GetService("HttpService")
 local TeleportService  = game:GetService("TeleportService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+local getcustomasset = getcustomasset or getsynasset
 
 while not Players.LocalPlayer do
     task.wait(0.1)
 end
 local LocalPlayer = Players.LocalPlayer
 
+if not Enum then
+    Enum = {}
+end
+
+local function makeEnumNamespace(namespaceName, values)
+    local proxy = {}
+    for key, value in pairs(values or {}) do
+        proxy[key] = value
+    end
+    return setmetatable(proxy, {
+        __index = function(_, key)
+            if values and values[key] ~= nil then
+                return values[key]
+            end
+            return key
+        end,
+    })
+end
+
+local enumFallbacks = {
+    Platform = { Android = "Android", IOS = "IOS" },
+    Font = {
+        GothamBold = "GothamBold",
+        GothamMedium = "GothamMedium",
+        GothamSemibold = "GothamSemibold",
+        Gotham = "Gotham",
+    },
+    EasingStyle = { Quad = "Quad", Linear = "Linear" },
+    EasingDirection = { Out = "Out", In = "In" },
+    ScaleType = { Fit = "Fit", Slice = "Slice", Crop = "Crop" },
+    SortOrder = { LayoutOrder = "LayoutOrder" },
+    TextXAlignment = { Left = "Left", Right = "Right", Center = "Center" },
+    TextYAlignment = { Top = "Top", Center = "Center" },
+    KeyCode = {
+        Escape = "Escape",
+        Space = "Space",
+        LeftControl = "LeftControl",
+        RightBracket = "RightBracket",
+        Q = "Q",
+        E = "E",
+        C = "C",
+        Z = "Z",
+    },
+}
+
+for namespaceName, values in pairs(enumFallbacks) do
+    if not Enum[namespaceName] then
+        Enum[namespaceName] = makeEnumNamespace(namespaceName, values)
+    end
+end
+
+if not TweenInfo then
+    TweenInfo = {
+        new = function(duration, easingStyle, easingDirection)
+            return {
+                Duration = duration,
+                EasingStyle = easingStyle,
+                EasingDirection = easingDirection,
+            }
+        end,
+    }
+end
+
+if not UDim then
+    UDim = {
+        new = function(scale, offset)
+            return { Scale = scale, Offset = offset }
+        end,
+    }
+end
+
+if not UDim2 then
+    UDim2 = {
+        new = function(xScale, xOffset, yScale, yOffset)
+            return {
+                XScale = xScale,
+                XOffset = xOffset,
+                YScale = yScale,
+                YOffset = yOffset,
+            }
+        end,
+    }
+end
+
+if not Vector2 then
+    Vector2 = {
+        new = function(x, y)
+            return { X = x, Y = y }
+        end,
+    }
+end
+
+if not Rect then
+    Rect = {
+        new = function(minX, minY, maxX, maxY)
+            return {
+                Min = Vector2.new(minX, minY),
+                Max = Vector2.new(maxX, maxY),
+            }
+        end,
+    }
+end
+
+if not Color3 then
+    Color3 = {
+        fromRGB = function(r, g, b)
+            return { R = r / 255, G = g / 255, B = b / 255 }
+        end,
+    }
+end
+
+local function getDeviceType()
+    local platform = nil
+    pcall(function()
+        platform = UserInputService:GetPlatform()
+    end)
+
+    if platform == Enum.Platform.Android or platform == Enum.Platform.IOS then
+        return true, "Mobile (" .. tostring(platform and platform.Name or "Unknown") .. ")"
+    end
+
+    if UserInputService.TouchEnabled then
+        return true, "Touch Device"
+    end
+
+    local cam = workspace.CurrentCamera
+    if cam and cam.ViewportSize.Y > 0 and cam.ViewportSize.Y <= 600 and UserInputService.TouchEnabled then
+        return true, "Mobile Viewport"
+    end
+
+    return false, "PC / Desktop"
+end
+
+local isMobile, deviceName = getDeviceType()
+
+local function getAsset(path)
+    if getcustomasset and isfile and isfile(path) then
+        local success, asset = pcall(getcustomasset, path)
+        if success and asset then return asset end
+    end
+    if getsynasset and isfile and isfile(path) then
+        local success, asset = pcall(getsynasset, path)
+        if success and asset then return asset end
+    end
+    return ""
+end
+
 local folderName       = "sen_v4"
-local localPath       = folderName .. "/logo.png"
+local localPath       = folderName .. "/senv4.png"
 local blatantIconPath = folderName .. "/blatanticon.png"
 local utilityIconPath = folderName .. "/utilityicon.png"
 local renderIconPath  = folderName .. "/rendericon.png"
@@ -76,7 +224,6 @@ local senSettings = {
     spiderAnimEnabled = true,
     antiFlingEnabled = false,
     antiFlingKeybind = "Unknown",
-    cameraNoclipEnabled = false,
     renderESPEnabled = false,
     playerESPEnabled = false,
     tpBestBrainrotKeybind = "Unknown",
@@ -88,6 +235,7 @@ local senSettings = {
     notificationsEnabled = true,
     blurEnabled = true,
     speedMode = "Velocity",
+    mobileButtonEnabled = isMobile,
     holdJumpEnabled = false,
     holdJumpValue = 50,
     holdJumpKeybind = "Unknown",
@@ -175,10 +323,30 @@ local function createMainUi()
 
     if getcustomasset then
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "SenV4Menu"; screenGui.ResetOnSpawn = false; screenGui.Parent = game:GetService("CoreGui") 
+    screenGui.Name = "SenV4Menu"; screenGui.ResetOnSpawn = false; screenGui.Parent = game:GetService("CoreGui")
+
+    local uiScale = Instance.new("UIScale")
+    uiScale.Parent = screenGui
+    local function updateScale()
+        local camera = workspace.CurrentCamera
+        if not camera then return end
+        local viewport = camera.ViewportSize
+        local minDimension = math.min(viewport.X, viewport.Y)
+        if minDimension < 450 then
+            uiScale.Scale = math.clamp(minDimension / 480, 0.65, 0.85)
+        elseif minDimension < 700 then
+            uiScale.Scale = math.clamp(minDimension / 650, 0.80, 0.95)
+        else
+            uiScale.Scale = 1.0
+        end
+    end
+    updateScale()
+    if workspace.CurrentCamera then
+        workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+    end
     
     local mainFrame = Instance.new("Frame")
-    mainFrame.Name = "MainFrame"; mainFrame.Size = UDim2.new(0, 225, 0, 450); mainFrame.Position = UDim2.new(0, 20, 0, 20)
+    mainFrame.Name = "MainFrame"; mainFrame.Size = UDim2.new(0, 225, 0, 450); mainFrame.Position = isMobile and UDim2.new(0, 15, 0, 15) or UDim2.new(0, 20, 0, 20)
     mainFrame.BorderSizePixel = 0; mainFrame.ZIndex = 2; mainFrame.Parent = screenGui
     Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 6)
 
@@ -313,12 +481,61 @@ local function createMainUi()
     local renderESPs = {}
     local antiFlingConnection = nil
     local menuOpen = true
+    local mobileFlyUpHeld = false
+    local mobileFlyDownHeld = false
+    local quickButtonsRegistry = {}
+    local mobileFlyContainer = nil
+    local makeDraggable
+
+    local function createFloatingQuickButton(name, defaultPos, onClick)
+        local btnFrame = Instance.new("Frame")
+        btnFrame.Name = name .. "FloatingButton"
+        btnFrame.Size = UDim2.new(0, 72, 0, 32)
+        btnFrame.Position = defaultPos
+        btnFrame.BackgroundColor3 = themeConfigs[senSettings.theme].bg
+        btnFrame.BackgroundTransparency = 0.15
+        btnFrame.BorderSizePixel = 0
+        btnFrame.ZIndex = 25
+        btnFrame.Visible = isMobile and senSettings.mobileButtonEnabled
+        btnFrame.Parent = screenGui
+        Instance.new("UICorner", btnFrame).CornerRadius = UDim.new(0, 8)
+
+        local stroke = Instance.new("UIStroke", btnFrame)
+        stroke.Thickness = 1.5
+        stroke.Color = themeConfigs[senSettings.theme].divider
+
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 1, 0)
+        btn.BackgroundTransparency = 1
+        btn.Text = name:upper()
+        btn.Font = Enum.Font.GothamBold
+        btn.TextSize = 10
+        btn.TextColor3 = themeConfigs[senSettings.theme].textMain
+        btn.ZIndex = 26
+        btn.Parent = btnFrame
+
+        makeDraggable(btnFrame, btn, onClick)
+
+        local obj = {
+            Frame = btnFrame,
+            Button = btn,
+            Stroke = stroke,
+            UpdateVisual = function(active)
+                stroke.Color = active and accentColor or themeConfigs[senSettings.theme].divider
+                btn.TextColor3 = active and accentColor or themeConfigs[senSettings.theme].textMain
+            end
+        }
+
+        quickButtonsRegistry[name] = obj
+        return obj
+    end
 
     local function syncSubMenuVisibility()
         if not menuOpen then
             subMenuFrame.Visible = false
             blatantContentFrame.Visible = false
             utilityContentFrame.Visible = false
+            renderContentFrame.Visible = false
             return
         end
 
@@ -351,6 +568,15 @@ local function createMainUi()
         end
     end
 
+    local function toggleMenuVisibility()
+        menuOpen = not menuOpen
+        mainFrame.Visible = menuOpen
+        syncSubMenuVisibility()
+        if menuBlur then
+            menuBlur.Enabled = menuOpen and senSettings.blurEnabled
+        end
+    end
+
     local function updateTabIndicators()
         local currentTheme = themeConfigs[senSettings.theme]
         for name, data in pairs(categoryRows) do
@@ -364,23 +590,142 @@ local function createMainUi()
         end
     end
 
-    local function makeDraggable(frame)
-        local dragging, dragInput, dragStart, startPos
-        frame.InputBegan:Connect(function(input)
+    makeDraggable = function(frame, clickBtn, onClick)
+        local dragging = false
+        local dragStart = nil
+        local startPos = nil
+        local dragInput = nil
+        local hasMoved = false
+
+        local target = clickBtn or frame
+
+        target.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                dragging = true; dragStart = input.Position; startPos = frame.Position
-                input.Changed:Connect(function() if input.UserInputState == Enum.UserInputState.End then dragging = false end end)
+                dragging = true
+                hasMoved = false
+                dragStart = input.Position
+                startPos = frame.Position
+
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then
+                        dragging = false
+                    end
+                end)
             end
         end)
-        frame.InputChanged:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end end)
+
+        target.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                dragInput = input
+            end
+        end)
+
         UserInputService.InputChanged:Connect(function(input)
-            if input == dragInput and dragging then
+            if input == dragInput and dragging and dragStart and startPos then
                 local delta = input.Position - dragStart
+                if math.abs(delta.X) > 5 or math.abs(delta.Y) > 5 then
+                    hasMoved = true
+                end
                 frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
             end
         end)
+
+        if clickBtn and onClick then
+            clickBtn.MouseButton1Click:Connect(function()
+                if not hasMoved then
+                    onClick()
+                end
+            end)
+        end
     end
     makeDraggable(mainFrame); makeDraggable(subMenuFrame)
+
+    if isMobile and senSettings.mobileButtonEnabled then
+        local mobileToggleFrame = Instance.new("Frame")
+        mobileToggleFrame.Name = "MobileMenuToggle"
+        mobileToggleFrame.Size = UDim2.new(0, 50, 0, 50)
+        mobileToggleFrame.Position = UDim2.new(0, 18, 0.5, -25)
+        mobileToggleFrame.BackgroundColor3 = themeConfigs[senSettings.theme].bg
+        mobileToggleFrame.BackgroundTransparency = 0.1
+        mobileToggleFrame.BorderSizePixel = 0
+        mobileToggleFrame.ZIndex = 30
+        mobileToggleFrame.Parent = screenGui
+        Instance.new("UICorner", mobileToggleFrame).CornerRadius = UDim.new(0, 12)
+
+        local mobileToggleStroke = Instance.new("UIStroke")
+        mobileToggleStroke.Thickness = 1.5
+        mobileToggleStroke.Color = accentColor
+        mobileToggleStroke.Parent = mobileToggleFrame
+
+        local mobileToggleButton = Instance.new("ImageButton")
+        mobileToggleButton.Size = UDim2.new(1, -10, 1, -10)
+        mobileToggleButton.Position = UDim2.new(0.5, 0, 0.5, 0)
+        mobileToggleButton.AnchorPoint = Vector2.new(0.5, 0.5)
+        mobileToggleButton.BackgroundTransparency = 1
+        mobileToggleButton.Image = getcustomasset(localPath)
+        mobileToggleButton.ImageTransparency = 0.05
+        mobileToggleButton.ZIndex = 31
+        mobileToggleButton.Parent = mobileToggleFrame
+
+        makeDraggable(mobileToggleFrame, mobileToggleButton, toggleMenuVisibility)
+
+        mobileFlyContainer = Instance.new("Frame")
+        mobileFlyContainer.Name = "MobileFlyControls"
+        mobileFlyContainer.Size = UDim2.new(0, 56, 0, 120)
+        mobileFlyContainer.Position = UDim2.new(1, -72, 0.5, -60)
+        mobileFlyContainer.BackgroundTransparency = 1
+        mobileFlyContainer.Visible = senSettings.flyEnabled and (isMobile or UserInputService.TouchEnabled)
+        mobileFlyContainer.ZIndex = 30
+        mobileFlyContainer.Parent = screenGui
+
+        local mobileUp = Instance.new("TextButton")
+        mobileUp.Size = UDim2.new(1, 0, 0, 52)
+        mobileUp.Position = UDim2.new(0, 0, 0, 0)
+        mobileUp.BackgroundColor3 = themeConfigs[senSettings.theme].bg
+        mobileUp.Text = "▲"
+        mobileUp.TextColor3 = accentColor
+        mobileUp.Font = Enum.Font.GothamBold
+        mobileUp.TextSize = 20
+        mobileUp.ZIndex = 31
+        mobileUp.Parent = mobileFlyContainer
+        Instance.new("UICorner", mobileUp).CornerRadius = UDim.new(0, 8)
+
+        local mobileDown = Instance.new("TextButton")
+        mobileDown.Size = UDim2.new(1, 0, 0, 52)
+        mobileDown.Position = UDim2.new(0, 0, 1, -52)
+        mobileDown.BackgroundColor3 = themeConfigs[senSettings.theme].bg
+        mobileDown.Text = "▼"
+        mobileDown.TextColor3 = accentColor
+        mobileDown.Font = Enum.Font.GothamBold
+        mobileDown.TextSize = 20
+        mobileDown.ZIndex = 31
+        mobileDown.Parent = mobileFlyContainer
+        Instance.new("UICorner", mobileDown).CornerRadius = UDim.new(0, 8)
+
+        mobileUp.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                mobileFlyUpHeld = true
+            end
+        end)
+        mobileUp.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                mobileFlyUpHeld = false
+            end
+        end)
+
+        mobileDown.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                mobileFlyDownHeld = true
+            end
+        end)
+        mobileDown.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                mobileFlyDownHeld = false
+            end
+        end)
+
+        makeDraggable(mobileFlyContainer)
+    end
 
     local activeNotifications = {}
     local notificationHeight = 58
@@ -950,12 +1295,19 @@ local function createMainUi()
 
         local function toggleFlyState()
             senSettings.flyEnabled = not senSettings.flyEnabled
+            if mobileFlyContainer then
+                mobileFlyContainer.Visible = senSettings.flyEnabled and (isMobile or UserInputService.TouchEnabled)
+            end
             local targetColor = senSettings.flyEnabled and accentColor or themeConfigs[senSettings.theme].textMain
             TweenService:Create(titleLabel, tweenInfo, {TextColor3 = targetColor}):Play()
             createNotification("Fly Mode", "Feature has been " .. (senSettings.flyEnabled and "Enabled" or "Disabled"))
             saveCurrentSettings()
         end
         mainButton.MouseButton1Click:Connect(toggleFlyState)
+
+        local flyQuickBtn = createFloatingQuickButton("Fly", UDim2.new(0, 15, 0.6, 0), toggleFlyState)
+        flyQuickBtn.Frame.Visible = isMobile and senSettings.mobileButtonEnabled
+        flyQuickBtn.UpdateVisual(senSettings.flyEnabled)
 
         local dropdownContainer = Instance.new("TextButton")
         dropdownContainer.Size = UDim2.new(1, -28, 0, 28); dropdownContainer.Position = UDim2.new(0, 14, 0, 10); dropdownContainer.Text = "  Keys - " .. senSettings.flyKeysMode; dropdownContainer.Font = Enum.Font.GothamMedium; dropdownContainer.TextSize = 12; dropdownContainer.TextXAlignment = Enum.TextXAlignment.Left; dropdownContainer.ZIndex = 7; dropdownContainer.Parent = settingsDrawer
@@ -1431,143 +1783,6 @@ local function createMainUi()
         return toggleAntiFlingState
     end
 
-    local function createCameraNoclipModule(targetParent)
-        local moduleContainer = Instance.new("Frame")
-        moduleContainer.Name = "CameraNoclipModuleContainer"
-        moduleContainer.Size = UDim2.new(1, 0, 0, 40)
-        moduleContainer.BackgroundTransparency = 1
-        moduleContainer.ClipsDescendants = true
-        moduleContainer.ZIndex = 6
-        moduleContainer.LayoutOrder = 2
-        moduleContainer.Parent = targetParent
-
-        local mainButton = Instance.new("TextButton")
-        mainButton.Name = "MainButton"
-        mainButton.Size = UDim2.new(1, 0, 0, 40)
-        mainButton.BackgroundTransparency = 1
-        mainButton.Text = ""
-        mainButton.ZIndex = 6
-        mainButton.Parent = moduleContainer
-
-        local cameraNoclipEnabled = senSettings.cameraNoclipEnabled or false
-
-        local titleLabel = Instance.new("TextLabel")
-        titleLabel.Name = "Title"
-        titleLabel.Size = UDim2.new(1, -100, 1, 0)
-        titleLabel.Position = UDim2.new(0, 14, 0, 0)
-        titleLabel.BackgroundTransparency = 1
-        titleLabel.Text = "Noclip Cam"
-        titleLabel.TextColor3 = cameraNoclipEnabled and accentColor or themeConfigs[senSettings.theme].textMain
-        titleLabel.Font = Enum.Font.GothamMedium
-        titleLabel.TextSize = 14
-        titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-        titleLabel.ZIndex = 7
-        titleLabel.Parent = mainButton
-        table.insert(drawerElements, {Type = "ModuleTitle", Instance = titleLabel, ActiveCheck = function() return cameraNoclipEnabled end})
-
-        local settingsDrawer = Instance.new("Frame")
-        settingsDrawer.Name = "SettingsDrawer"
-        settingsDrawer.Size = UDim2.new(1, 0, 0, 60)
-        settingsDrawer.Position = UDim2.new(0, 0, 0, 40)
-        settingsDrawer.BorderSizePixel = 0
-        settingsDrawer.ZIndex = 6
-        settingsDrawer.Parent = moduleContainer
-        table.insert(drawerElements, {Type = "Drawer", Instance = settingsDrawer})
-
-        local isDrawerOpen = false
-        local dotsButton = Instance.new("ImageButton")
-        dotsButton.Name = "DotsButton"
-        dotsButton.Size = UDim2.new(0, 16, 0, 16)
-        dotsButton.Position = UDim2.new(1, -24, 0.5, 0)
-        dotsButton.AnchorPoint = Vector2.new(0, 0.5)
-        dotsButton.BackgroundTransparency = 1
-        dotsButton.Image = dotsAssetId
-        dotsButton.ScaleType = Enum.ScaleType.Fit
-        dotsButton.ImageColor3 = Color3.fromRGB(140, 140, 140)
-        dotsButton.ZIndex = 7
-        dotsButton.Parent = mainButton
-        dotsButton.MouseButton1Click:Connect(function()
-            isDrawerOpen = not isDrawerOpen
-            TweenService:Create(moduleContainer, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {Size = UDim2.new(1, 0, 0, isDrawerOpen and 100 or 40)}):Play()
-        end)
-
-        local descLabel = Instance.new("TextLabel")
-        descLabel.Size = UDim2.new(1, -28, 0, 40)
-        descLabel.Position = UDim2.new(0, 14, 0, 10)
-        descLabel.BackgroundTransparency = 1
-        descLabel.Text = "Patch camera zoom to reduce clipping"
-        descLabel.Font = Enum.Font.GothamMedium
-        descLabel.TextSize = 11
-        descLabel.TextXAlignment = Enum.TextXAlignment.Left
-        descLabel.TextColor3 = themeConfigs[senSettings.theme].textBody
-        descLabel.ZIndex = 7
-        descLabel.Parent = settingsDrawer
-        table.insert(drawerElements, {Type = "Label", Instance = descLabel})
-
-        local function updateCameraNoclipState(enabled)
-            local sc = (debug and debug.setconstant) or setconstant
-            local gc = (debug and debug.getconstants) or getconstants
-            if not sc or not gc or not getgc or not getfenv then
-                createNotification("Noclip Cam", "Incompatible exploit: missing setconstant/getconstants/getgc/getfenv")
-                return false
-            end
-
-            local playerScripts = LocalPlayer:FindFirstChild("PlayerScripts")
-            local playerModule = playerScripts and playerScripts:FindFirstChild("PlayerModule")
-            local cameraModule = playerModule and playerModule:FindFirstChild("CameraModule")
-            local zoomController = cameraModule and cameraModule:FindFirstChild("ZoomController")
-            local popper = zoomController and zoomController:FindFirstChild("Popper")
-            if not popper then
-                createNotification("Noclip Cam", "CameraModule.ZoomController.Popper not found")
-                return false
-            end
-
-            local patched = false
-            for _, fn in ipairs(getgc()) do
-                if type(fn) == "function" then
-                    local ok, env = pcall(getfenv, fn)
-                    if ok and env and env.script == popper then
-                        local ok2, consts = pcall(gc, fn)
-                        if ok2 and type(consts) == "table" then
-                            for index, value in ipairs(consts) do
-                                local num = tonumber(value)
-                                if num == 0.25 then
-                                    pcall(function() sc(fn, index, 0) end)
-                                    patched = true
-                                elseif num == 0 then
-                                    pcall(function() sc(fn, index, 0.25) end)
-                                    patched = true
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-
-            if patched then
-                cameraNoclipEnabled = enabled
-                senSettings.cameraNoclipEnabled = enabled
-                saveCurrentSettings()
-                titleLabel.TextColor3 = enabled and accentColor or themeConfigs[senSettings.theme].textMain
-                createNotification("Noclip Cam", enabled and "Enabled" or "Disabled")
-                return true
-            else
-                createNotification("Noclip Cam", "No matching camera constants found")
-                return false
-            end
-        end
-
-        local function toggleCameraNoclip()
-            updateCameraNoclipState(not cameraNoclipEnabled)
-        end
-
-        mainButton.MouseButton1Click:Connect(toggleCameraNoclip)
-        if cameraNoclipEnabled then
-            updateCameraNoclipState(true)
-        end
-        return toggleCameraNoclip
-    end
-
     local function createInstantPromptModule(targetParent)
         local moduleContainer = Instance.new("Frame")
         moduleContainer.Name = "InstantPromptModuleContainer"
@@ -1976,6 +2191,10 @@ local function createMainUi()
             end
         end
 
+        local semiInvisQuickBtn = createFloatingQuickButton("Semi", UDim2.new(0, 15, 0.72, 0), toggleSemiInvisState)
+        semiInvisQuickBtn.Frame.Visible = isMobile and senSettings.mobileButtonEnabled
+        semiInvisQuickBtn.UpdateVisual(semiInvisEnabled)
+
         mainButton.MouseButton1Click:Connect(toggleSemiInvisState)
 
         if semiInvisEnabled then
@@ -2183,6 +2402,10 @@ local function createMainUi()
                 createNotification("TP Best Brainrot", "Teleport failed. Character not ready")
             end
         end
+
+        local tpBestQuickBtn = createFloatingQuickButton("TP", UDim2.new(0, 15, 0.84, 0), teleportBestBrainrot)
+        tpBestQuickBtn.Frame.Visible = isMobile and senSettings.mobileButtonEnabled
+        tpBestQuickBtn.UpdateVisual(false)
 
         mainButton.MouseButton1Click:Connect(teleportBestBrainrot)
         return teleportBestBrainrot
@@ -3007,7 +3230,6 @@ local function createMainUi()
         triggerSemiInvisToggle = createSemiInvisModule(utilityContentFrame)
         triggerBestBrainrotTPToggle = createBestBrainrotTPModule(utilityContentFrame)
     end
-    local triggerCameraNoclipToggle = createCameraNoclipModule(utilityContentFrame)
     local triggerInstantPromptToggle = createInstantPromptModule(utilityContentFrame)
     local triggerAntiFlingToggle = nil
     if not isSupportedGame then
@@ -3074,7 +3296,11 @@ local function createMainUi()
             if senSettings.flyEnabled then
                 local dir = hum.MoveDirection
                 local flyY = 0
-                if senSettings.flyKeysMode == "Space/LeftControl" then
+
+                if isMobile and (mobileFlyUpHeld or mobileFlyDownHeld) then
+                    if mobileFlyUpHeld then flyY = senSettings.flyVerticalValue end
+                    if mobileFlyDownHeld then flyY = -senSettings.flyVerticalValue end
+                elseif senSettings.flyKeysMode == "Space/LeftControl" then
                     if UserInputService:IsKeyDown(Enum.KeyCode.Space) then flyY = senSettings.flyVerticalValue end
                     if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then flyY = -senSettings.flyVerticalValue end
                 elseif senSettings.flyKeysMode == "Q/E" then
