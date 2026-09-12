@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local folderName = "sen_v4"
 local settingsFile = folderName .. "/config.json"
 local guiScriptPath = folderName .. "/senv4.lua"
+local guiScriptUrl = "https://raw.githubusercontent.com/stawischoppedshyt/sen/refs/heads/main/loader/gui"
 
 local function isMobileDevice()
     local platform
@@ -98,20 +99,25 @@ local function ensureGuiScript()
         return
     end
 
-    -- Check if senv4.lua exists in the folder, if not try to find it in the same directory as the loader
+    -- Check if senv4.lua exists in the folder; if not, download it from remote URL
     if not isfile(guiScriptPath) then
-        -- Try to find senv4.lua in common locations
-        local possiblePaths = {
-            "senv4.lua",
-            "../senv4.lua",
-        }
-        
-        for _, path in ipairs(possiblePaths) do
-            if isfile(path) then
-                local success, content = pcall(readfile, path)
-                if success and type(content) == "string" then
-                    pcall(writefile, guiScriptPath, content)
-                    break
+        local success, content = pcall(game.HttpGet, game, guiScriptUrl)
+        if success and type(content) == "string" and #content > 0 then
+            pcall(writefile, guiScriptPath, content)
+        else
+            -- Try to find senv4.lua in common local locations as fallback
+            local possiblePaths = {
+                "senv4.lua",
+                "../senv4.lua",
+            }
+            
+            for _, path in ipairs(possiblePaths) do
+                if isfile(path) then
+                    local readSuccess, readContent = pcall(readfile, path)
+                    if readSuccess and type(readContent) == "string" then
+                        pcall(writefile, guiScriptPath, readContent)
+                        break
+                    end
                 end
             end
         end
@@ -142,12 +148,19 @@ local function launchGuiPayload()
         local success, content = pcall(readfile, guiScriptPath)
         if success and type(content) == "string" and #content > 0 then
             payload = content
-        else
-            warn("Sen V4 Loader: Failed to read local GUI script: " .. tostring(guiScriptPath))
-            return
         end
-    else
-        warn("Sen V4 Loader: GUI script not found at " .. guiScriptPath)
+    end
+
+    if not payload then
+        -- Fallback: Fetch directly from remote URL if local file doesn't exist or read failed
+        local success, content = pcall(game.HttpGet, game, guiScriptUrl)
+        if success and type(content) == "string" and #content > 0 then
+            payload = content
+        end
+    end
+
+    if not payload then
+        warn("Sen V4 Loader: GUI script could not be loaded locally or from URL.")
         return
     end
 
