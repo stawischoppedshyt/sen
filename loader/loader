@@ -20,7 +20,7 @@ local function isMobileDevice()
 end
 
 local assetUrls = {
-    ["logo.png"] = "https://raw.githubusercontent.com/stawischoppedshyt/sen/main/images/senv4.png",
+    ["senv4.png"] = "https://raw.githubusercontent.com/stawischoppedshyt/sen/main/images/senv4.png",
     ["blatanticon.png"] = "https://raw.githubusercontent.com/stawischoppedshyt/sen/main/images/blatanticon.png",
     ["utilityicon.png"] = "https://raw.githubusercontent.com/stawischoppedshyt/sen/main/images/utilityicon.png",
     ["rendericon.png"] = "https://raw.githubusercontent.com/stawischoppedshyt/sen/main/images/rendericon.png",
