@@ -6,7 +6,7 @@ local HttpService = game:GetService("HttpService")
 local UserInputService = game:GetService("UserInputService")
 local folderName = "sen_v4"
 local settingsFile = folderName .. "/config.json"
-local guiUrl = "https://raw.githubusercontent.com/stawischoppedshyt/sen/main/loader/gui"
+local guiScriptPath = folderName .. "/senv4.lua"
 
 local function isMobileDevice()
     local platform
@@ -93,6 +93,31 @@ local function verifyAndDownloadAssets()
     end
 end
 
+local function ensureGuiScript()
+    if not isfile or not writefile then
+        return
+    end
+
+    -- Check if senv4.lua exists in the folder, if not try to find it in the same directory as the loader
+    if not isfile(guiScriptPath) then
+        -- Try to find senv4.lua in common locations
+        local possiblePaths = {
+            "senv4.lua",
+            "../senv4.lua",
+        }
+        
+        for _, path in ipairs(possiblePaths) do
+            if isfile(path) then
+                local success, content = pcall(readfile, path)
+                if success and type(content) == "string" then
+                    pcall(writefile, guiScriptPath, content)
+                    break
+                end
+            end
+        end
+    end
+end
+
 local function initializeConfig()
     if not isfile or not writefile then
         return
@@ -111,9 +136,18 @@ local function launchGuiPayload()
         return
     end
 
-    local success, payload = pcall(game.HttpGet, game, guiUrl)
-    if not success or type(payload) ~= "string" or #payload == 0 then
-        warn("Sen V4 Loader: Failed to download GUI payload: " .. tostring(payload))
+    local payload
+    if isfile and isfile(guiScriptPath) then
+        -- Load from local file
+        local success, content = pcall(readfile, guiScriptPath)
+        if success and type(content) == "string" and #content > 0 then
+            payload = content
+        else
+            warn("Sen V4 Loader: Failed to read local GUI script: " .. tostring(guiScriptPath))
+            return
+        end
+    else
+        warn("Sen V4 Loader: GUI script not found at " .. guiScriptPath)
         return
     end
 
@@ -132,5 +166,6 @@ end
 print("Sen V4: Preparing assets and settings...")
 ensureFolder()
 verifyAndDownloadAssets()
+ensureGuiScript()
 initializeConfig()
 launchGuiPayload()
