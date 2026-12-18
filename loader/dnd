@@ -163,7 +163,6 @@ end
 local Config = {
 	AimEnabled = true,
 	ControllerSupport = true,
-	ControllerSpoof = false,
 	AimStyle = "Hold",
 	AimKeyPC = "MouseButton2",
 	AimKeyPad = "ButtonL2",
@@ -575,10 +574,10 @@ end
 
 local function isWallTransparent(inst)
 	if not inst then return true end
-	if inst.Transparency >= 0.85 or inst.CanQuery == false then
+	if inst.CanQuery == false then
 		return true
 	end
-	if not inst.CanCollide and inst.Size.Magnitude < 3.5 then
+	if not inst.CanCollide and (inst.Transparency >= 0.85 or inst.Size.Magnitude < 3.5) then
 		return true
 	end
 	if CollectionService:HasTag(inst, "Barrier") or inst.Name == "ImpactMarker" or inst.Name:find("Hitbox") then
@@ -587,7 +586,7 @@ local function isWallTransparent(inst)
 	local cur = inst.Parent
 	while cur and cur ~= workspace do
 		local n = cur.Name
-		if n == "LiveUtility" or n == "Effects" or n == "Debris" or n == "ViewModels" or n == "HurtEffect" then
+		if n == "LiveUtility" or n == "Effects" or n == "Debris" or n == "ViewModels" or n == "HurtEffect" or n == "Barriers" then
 			return true
 		end
 		cur = cur.Parent
@@ -922,7 +921,7 @@ local function isCrosshairOnEnemy()
 			end
 		end
 
-		if hit.Transparency >= 0.95 or hit.CanCollide == false or CollectionService:HasTag(hit, "Barrier") then
+		if isWallTransparent(hit) then
 			table.insert(ignore, hit)
 			params.FilterDescendantsInstances = ignore
 			remDist = remDist - stepDist - 0.05
@@ -968,7 +967,18 @@ local function getWeaponTriggerState(targetDist)
 			local okAim, isAimingVal = pcall(eq.Get, eq, "IsAiming")
 			local scopedNow = (okAim and isAimingVal == true)
 			if scopedNow and isSniper then
-				local scopeFrame = eq.ItemInterface and eq.ItemInterface.Mouse and eq.ItemInterface.Mouse:FindFirstChild("Scope")
+				local mouseObj = eq.ItemInterface and eq.ItemInterface.Mouse
+				local scopeFrame = nil
+				if type(mouseObj) == "table" then
+					local iface = rawget(mouseObj, "_interface")
+					if typeof(iface) == "Instance" then
+						scopeFrame = iface:FindFirstChild("Scope")
+					elseif typeof(rawget(mouseObj, "Scope")) == "Instance" then
+						scopeFrame = rawget(mouseObj, "Scope")
+					end
+				elseif typeof(mouseObj) == "Instance" then
+					scopeFrame = mouseObj:FindFirstChild("Scope")
+				end
 				if scopeFrame and scopeFrame:IsA("GuiObject") then
 					scopedNow = scopeFrame.Visible == true
 				end
@@ -2231,8 +2241,7 @@ addSlider(aimScroll, "Aimbot FOV Size", "CircleSize", 40, 400, 5, "px", 3)
 addSectionHeader(aimScroll, "AIMBOT", 4)
 addToggle(aimScroll, "Aim Assist", "AimEnabled", 5)
 addToggle(aimScroll, "Controller Support", "ControllerSupport", 6)
-addToggle(aimScroll, "Controller Spoofer", "ControllerSpoof", 7)
-addCycle(aimScroll, "Aim Mode", "AimStyle", AIM_STYLE_LIST, nil, 8)
+addCycle(aimScroll, "Aim Mode", "AimStyle", AIM_STYLE_LIST, nil, 7)
 addKeybindPair(aimScroll, "Aim Keybind", "AimKeyPC", "AimKeyPad", 8)
 addCycle(aimScroll, "Target Spot", "TargetSpot", TARGET_SPOT_LIST, nil, 9)
 addToggle(aimScroll, "Velocity Prediction", "AimPrediction", 10)
@@ -3376,10 +3385,6 @@ RunService:BindToRenderStep(renderStepName, baseCamPrio + 2, function()
 	end
 
 	pcall(updateAllESP, curCam)
-
-	if Config.ControllerSpoof and ControlsController then
-		ControlsController.CurrentControls = "Gamepad"
-	end
 
 	local lobbyBlocked = Config.DisableInLobby and isPlayerInLobby()
 
