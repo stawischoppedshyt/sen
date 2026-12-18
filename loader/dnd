@@ -163,6 +163,7 @@ end
 local Config = {
 	AimEnabled = true,
 	ControllerSupport = true,
+	ControllerSpoof = false,
 	AimStyle = "Hold",
 	AimKeyPC = "MouseButton2",
 	AimKeyPad = "ButtonL2",
@@ -174,6 +175,7 @@ local Config = {
 	CircleSize = 140,
 	AimTeamCheck = true,
 	WallCheck = true,
+	DisableInLobby = true,
 
 	TriggerEnabled = false,
 	TriggerMode = "Always",
@@ -558,12 +560,28 @@ local function getTargetPart(char, spot)
 	end
 end
 
+local function isPlayerInLobby()
+	if DuelController and type(DuelController.GetDuel) == "function" then
+		local okD, duel = pcall(DuelController.GetDuel, DuelController, player)
+		if okD and duel ~= nil then
+			return false
+		end
+	end
+	if player:GetAttribute("InDuel") == true then
+		return false
+	end
+	return true
+end
+
 local function isWallTransparent(inst)
 	if not inst then return true end
-	if inst.Transparency >= 0.7 or inst.CanCollide == false or inst.CanQuery == false then
+	if inst.Transparency >= 0.85 or inst.CanQuery == false then
 		return true
 	end
-	if CollectionService:HasTag(inst, "Barrier") or inst.Name == "ImpactMarker" then
+	if not inst.CanCollide and inst.Size.Magnitude < 3.5 then
+		return true
+	end
+	if CollectionService:HasTag(inst, "Barrier") or inst.Name == "ImpactMarker" or inst.Name:find("Hitbox") then
 		return true
 	end
 	local cur = inst.Parent
@@ -585,7 +603,6 @@ local function isPointVisibleFromOrigin(origin, goalPos, ignoreList, targetChar)
 
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
 	local localIgnore = {}
 	for i = 1, #ignoreList do
 		localIgnore[i] = ignoreList[i]
@@ -2214,7 +2231,8 @@ addSlider(aimScroll, "Aimbot FOV Size", "CircleSize", 40, 400, 5, "px", 3)
 addSectionHeader(aimScroll, "AIMBOT", 4)
 addToggle(aimScroll, "Aim Assist", "AimEnabled", 5)
 addToggle(aimScroll, "Controller Support", "ControllerSupport", 6)
-addCycle(aimScroll, "Aim Mode", "AimStyle", AIM_STYLE_LIST, nil, 7)
+addToggle(aimScroll, "Controller Spoofer", "ControllerSpoof", 7)
+addCycle(aimScroll, "Aim Mode", "AimStyle", AIM_STYLE_LIST, nil, 8)
 addKeybindPair(aimScroll, "Aim Keybind", "AimKeyPC", "AimKeyPad", 8)
 addCycle(aimScroll, "Target Spot", "TargetSpot", TARGET_SPOT_LIST, nil, 9)
 addToggle(aimScroll, "Velocity Prediction", "AimPrediction", 10)
@@ -2240,6 +2258,7 @@ addSlider(aimScroll, "Melee Max Range", "TriggerMeleeRange", 6, 22, 1, "m", 26)
 addSectionHeader(aimScroll, "SAFETY CHECKS", 27)
 addToggle(aimScroll, "Team Check", "AimTeamCheck", 28)
 addToggle(aimScroll, "Wall Check", "WallCheck", 29)
+addToggle(aimScroll, "Disable Features in Lobby", "DisableInLobby", 30)
 
 local pageVisuals = createBasePage("Visuals", false)
 local visScroll = createPageScroll(pageVisuals)
@@ -3240,6 +3259,12 @@ RunService:BindToRenderStep(renderStepPreName, baseCamPrio - 1, function()
 	if not running then return end
 	restoreSilentRotationDelta()
 
+	if Config.DisableInLobby and isPlayerInLobby() then
+		aimLastTargetModel = nil
+		aimTargetAcquireAt = 0
+		return
+	end
+
 	if isFeatureActive("AimEnabled", "AimStyle", "AimKeyPC", "AimKeyPad", aimToggleActive) then
 		local targetOwner, targetPart = findBestTarget(Config.CircleSize, Config.WallCheck)
 		if targetPart then
@@ -3269,7 +3294,8 @@ RunService:BindToRenderStep(renderStepPostName, baseCamPrio, function()
 	local curCam = workspace.CurrentCamera or camera
 	if not curCam then return end
 
-	local silentActive = isFeatureActive("SilentEnabled", "SilentMode", "SilentKeyPC", "SilentKeyPad", silentToggleActive)
+	local lobbyBlocked = Config.DisableInLobby and isPlayerInLobby()
+	local silentActive = (not lobbyBlocked) and isFeatureActive("SilentEnabled", "SilentMode", "SilentKeyPC", "SilentKeyPad", silentToggleActive)
 	local silentPoint = nil
 	local silentOwner, silentPart = nil, nil
 	if silentActive and not isBindingKey then
@@ -3351,8 +3377,14 @@ RunService:BindToRenderStep(renderStepName, baseCamPrio + 2, function()
 
 	pcall(updateAllESP, curCam)
 
+	if Config.ControllerSpoof and ControlsController then
+		ControlsController.CurrentControls = "Gamepad"
+	end
+
+	local lobbyBlocked = Config.DisableInLobby and isPlayerInLobby()
+
 	local aimPt = getAimCenterPoint()
-	if Config.ShowCircle and Config.AimEnabled then
+	if not lobbyBlocked and Config.ShowCircle and Config.AimEnabled then
 		fovCircle.Position = aimPt
 		fovCircle.Radius = Config.CircleSize
 		fovCircle.Color = ESP_COLOR_PRESETS[Config.EspColorName] or ESP_COLOR_PRESETS.White
@@ -3361,7 +3393,7 @@ RunService:BindToRenderStep(renderStepName, baseCamPrio + 2, function()
 		fovCircle.Visible = false
 	end
 
-	if Config.ShowSilentCircle and Config.SilentEnabled then
+	if not lobbyBlocked and Config.ShowSilentCircle and Config.SilentEnabled then
 		silentFovCircle.Position = aimPt
 		silentFovCircle.Radius = math.clamp(tonumber(Config.SilentCircleSize) or 15, 2, 20)
 		silentFovCircle.Visible = true
@@ -3422,11 +3454,12 @@ RunService:BindToRenderStep(renderStepName, baseCamPrio + 2, function()
 		end
 	end
 
-	local silentActive = isFeatureActive("SilentEnabled", "SilentMode", "SilentKeyPC", "SilentKeyPad", silentToggleActive)
+	local lobbyBlocked = Config.DisableInLobby and isPlayerInLobby()
+	local silentActive = (not lobbyBlocked) and isFeatureActive("SilentEnabled", "SilentMode", "SilentKeyPC", "SilentKeyPad", silentToggleActive)
 	local menuBlocking = (not isUIOpen and false)
 		or (isUIOpen and UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter and not (ControlsController and ControlsController.CurrentControls == "Gamepad") and isMouseOverMenu())
 
-	local triggerActive = isFeatureActive("TriggerEnabled", "TriggerMode", "TriggerKeyPC", "TriggerKeyPad", triggerToggleActive)
+	local triggerActive = (not lobbyBlocked) and isFeatureActive("TriggerEnabled", "TriggerMode", "TriggerKeyPC", "TriggerKeyPad", triggerToggleActive)
 	if triggerActive and not menuBlocking and not isBindingKey then
 		local onTarget = false
 		local targetDist = nil
