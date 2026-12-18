@@ -19,10 +19,14 @@ while not player do
 end
 player:WaitForChild("PlayerGui", 15)
 local playerScriptsWait = player:WaitForChild("PlayerScripts", 15)
+local controllersFolder = nil
 if playerScriptsWait then
-	playerScriptsWait:WaitForChild("Controllers", 15)
+	controllersFolder = playerScriptsWait:WaitForChild("Controllers", 15)
+	if controllersFolder then
+		controllersFolder:WaitForChild("CameraController", 15)
+	end
 end
-task.wait(1)
+task.wait(2.5)
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera", 10)
 
 if type(_G.LumenEMI_CleanUp) == "function" then
@@ -90,18 +94,26 @@ end
 
 local function safeRequire(modInst)
 	if not modInst then return nil end
+	local prevId = getthreadidentity and getthreadidentity() or nil
+	if setthreadidentity then pcall(setthreadidentity, 2) end
 	local ok, res = pcall(require, modInst)
+	if setthreadidentity and prevId then pcall(setthreadidentity, prevId) end
 	if ok then return res end
 	return nil
 end
 
-local FighterController = safeRequire(loadedMods.FighterController)
-local DuelController = safeRequire(loadedMods.DuelController)
-local CameraController = safeRequire(loadedMods.CameraController)
-local ControlsController = safeRequire(loadedMods.ControlsController)
-local MechanicsController = safeRequire(loadedMods.MechanicsController)
-local ItemLibrary = safeRequire(ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("ItemLibrary"))
-local CosmeticLibrary = safeRequire(ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("CosmeticLibrary"))
+local function getCtrlMod(name)
+	return loadedMods[name] or (controllersFolder and controllersFolder:FindFirstChild(name))
+end
+
+local FighterController = safeRequire(getCtrlMod("FighterController"))
+local DuelController = safeRequire(getCtrlMod("DuelController"))
+local CameraController = safeRequire(getCtrlMod("CameraController"))
+local ControlsController = safeRequire(getCtrlMod("ControlsController"))
+local MechanicsController = safeRequire(getCtrlMod("MechanicsController"))
+local repMods = ReplicatedStorage:WaitForChild("Modules", 15)
+local ItemLibrary = safeRequire(repMods and repMods:FindFirstChild("ItemLibrary"))
+local CosmeticLibrary = safeRequire(repMods and repMods:FindFirstChild("CosmeticLibrary"))
 
 local ItemsData = (type(ItemLibrary) == "table" and (ItemLibrary.Items or ItemLibrary)) or {}
 local CosmeticsData = (type(CosmeticLibrary) == "table" and CosmeticLibrary.Cosmetics) or {}
